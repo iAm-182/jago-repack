@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          New-Item -ItemType Directory -Force unpack\assets | Out-Null
+          Copy-Item "C:\Program Files\7-Zip\7z.exe" unpack\assets\ -Force
+          Copy-Item "C:\Program Files\7-Zip\7z.dll" unpack\assets\ -Force
+
+          Push-Location app
+          go run github.com/akavel/rsrc@latest -ico logo-repack-unpack.ico -o rsrc.syso
+          go mod download
+          go build -trimpath -ldflags "-s -w -X main.version=$v" -o ..\dist\jago-repack.exe .
+          Pop-Location
+
+          Push-Location unpack
+          go run github.com/akavel/rsrc@latest -ico ..\app\logo-repack-unpack.ico -o rsrc.syso
+          go build -trimpath -ldflags "-s -w -X main.version=$v" -o ..\dist\jago-unpack.exe .
+          Pop-Location
+
+          Push-Location dist
+          Get-ChildItem *.exe | ForEach-Object {
+            "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content checksums.txt
+          Pop-Location
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/jago-repack.exe
+            dist/jago-unpack.exe
+            dist/checksums.txt

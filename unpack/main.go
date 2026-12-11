@@ -27,6 +27,8 @@ const (
 	marketURL  = "https://id.shp.ee/k6us8Ee5"
 )
 
+var version = "dev"
+
 var (
 	numRe  = regexp.MustCompile(`^(.+)\.(\d{3})$`)
 	zRe    = regexp.MustCompile(`(?i)^(.+)\.z(\d{2})$`)
@@ -319,9 +321,14 @@ func main() {
 	part := flag.String("part", "", "part spesifik (default: otomatis deteksi)")
 	open := flag.Bool("open", false, "buka web market setelah selesai")
 	nopause := flag.Bool("nopause", false, "jangan tunggu Enter di akhir")
+	showVersion := flag.Bool("version", false, "cetak versi lalu keluar")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 
-	fmt.Printf("%s - extract helper\n\n", marketName)
+	fmt.Printf("%s - extract helper %s\n\n", marketName, version)
 
 	if !*nopause {
 		defer func() {

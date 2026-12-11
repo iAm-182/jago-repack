@@ -10,6 +10,37 @@ const folderIn = $('#folder'), outdirIn = $('#outdir'), outnameIn = $('#outname'
 
 const state = { sets: [], selected: -1, jobId: null, es: null, busy: false };
 
+const verEl = $('#ver'), updStatus = $('#updStatus'), checkUpd = $('#checkUpd');
+(async () => {
+  try {
+    const v = await api('/api/version');
+    verEl.textContent = 'v' + v.version;
+  } catch { }
+})();
+checkUpd.onclick = async () => {
+  checkUpd.disabled = true;
+  updStatus.textContent = 'cek update ...';
+  try {
+    const info = await api('/api/update/check');
+    if (info.error) { updStatus.textContent = info.error; return; }
+    if (!info.available) { updStatus.textContent = 'sudah versi terbaru (' + info.current_version + ')'; return; }
+    updStatus.innerHTML = 'update v' + esc(info.latest_version) + ' tersedia ';
+    const b = document.createElement('button');
+    b.className = 'btn primary small';
+    b.textContent = 'Update sekarang';
+    b.onclick = async () => {
+      b.disabled = true;
+      b.textContent = 'mengunduh ...';
+      const r = await api('/api/update/apply', {});
+      b.remove();
+      updStatus.textContent = r.message || (r.ok ? 'update terpasang' : 'gagal');
+    };
+    updStatus.appendChild(b);
+  } finally {
+    checkUpd.disabled = false;
+  }
+};
+
 async function api(path, body) {
   const opt = body === undefined ? {} : {
     method: 'POST',

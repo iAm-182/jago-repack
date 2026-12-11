@@ -22,8 +22,10 @@ import (
 var uiFS embed.FS
 
 var (
-	jobsMu sync.Mutex
-	jobs   = map[string]*Job{}
+	jobsMu  sync.Mutex
+	jobs    = map[string]*Job{}
+	updMu   sync.Mutex
+	version = "dev"
 )
 
 type Config struct {
@@ -172,6 +174,41 @@ func handleCancel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
+func handleVersion(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]string{"version": version})
+}
+
+func handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, checkLatest(r.Context()))
+}
+
+func handleUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if !updMu.TryLock() {
+		writeJSON(w, map[string]any{"ok": false, "message": "update sedang berjalan"})
+		return
+	}
+	defer updMu.Unlock()
+	exe, err := os.Executable()
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	info := checkLatest(r.Context())
+	if info.Error != "" {
+		writeJSON(w, map[string]any{"ok": false, "message": info.Error})
+		return
+	}
+	if !info.Available {
+		writeJSON(w, map[string]any{"ok": false, "message": "sudah versi terbaru (" + info.CurrentVersion + ")"})
+		return
+	}
+	if err := applyUpdate(r.Context(), info, exe); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "message": "Update v" + info.LatestVersion + " terpasang. Tutup lalu buka lagi JagoRepack."})
+}
+
 func handleConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var c Config
@@ -205,7 +242,15 @@ func openBrowserApp(url string) {
 func main() {
 	browserMode := flag.Bool("browser", false, "paksa buka UI di jendela Edge app mode")
 	headless := flag.Bool("headless", false, "jalankan server saja tanpa jendela (untuk testing)")
+	showVersion := flag.Bool("version", false, "cetak versi lalu keluar")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+	if exe, err := os.Executable(); err == nil {
+		cleanupOldBinary(exe)
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -223,6 +268,9 @@ func main() {
 	mux.HandleFunc("/api/events", handleEvents)
 	mux.HandleFunc("/api/cancel", handleCancel)
 	mux.HandleFunc("/api/config", handleConfig)
+	mux.HandleFunc("/api/version", handleVersion)
+	mux.HandleFunc("/api/update/check", handleUpdateCheck)
+	mux.HandleFunc("/api/update/apply", handleUpdateApply)
 	go http.Serve(ln, mux)
 
 	if *headless {

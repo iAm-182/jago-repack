@@ -63,6 +63,8 @@ input:focus, select:focus { border-color: var(--accent); }
 .btn.primary:disabled, .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.danger { border-color: var(--err); color: var(--err); }
 .btn.ghost { background: transparent; }
+.btn.small { padding: 4px 10px; font-size: 12px; }
+.updline { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
 .opt { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .sets { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .set {
