@@ -238,6 +238,7 @@ func main() {
 				Width:  1180,
 				Height: 860,
 				Center: true,
+				IconId: 1,
 			},
 		}); w != nil {
 			w.Navigate(url)

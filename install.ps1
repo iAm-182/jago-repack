@@ -17,7 +17,7 @@ function Install-Winget($id, $name) {
     Refresh-Path
 }
 
-Write-Host "[1/4] cek Go ..."
+Write-Host "[1/5] cek Go ..."
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
     Install-Winget "GoLang.Go" "Go"
 }
@@ -27,7 +27,7 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 }
 Write-Host "  $(go version)"
 
-Write-Host "[2/4] cek 7-Zip ..."
+Write-Host "[2/5] cek 7-Zip ..."
 function Find-7z {
     $p = Get-Command 7z -ErrorAction SilentlyContinue
     if ($p) { return $p.Source }
@@ -47,7 +47,7 @@ if (-not $sevenZip) {
 }
 Write-Host "  $sevenZip"
 
-Write-Host "[3/4] siapkan asset unpack ..."
+Write-Host "[3/5] siapkan asset unpack ..."
 $assets = Join-Path $PSScriptRoot "unpack\assets"
 New-Item -ItemType Directory -Force $assets | Out-Null
 foreach ($f in @("7z.exe", "7z.dll")) {
@@ -63,7 +63,22 @@ if (-not (Test-Path "C:\Program Files (x86)\Microsoft\EdgeWebView\Application"))
     Write-Host "  catatan: WebView2 tidak terdeteksi - jago-repack akan pakai jendela Edge app mode (tetap jalan)." -ForegroundColor Yellow
 }
 
-Write-Host "[4/4] build ..."
+Write-Host "[4/5] siapkan icon ..."
+$ico = Join-Path $PSScriptRoot "app\logo-repack-unpack.ico"
+if (Test-Path $ico) {
+    if (-not (Test-Path (Join-Path $PSScriptRoot "app\rsrc.syso"))) {
+        Push-Location (Join-Path $PSScriptRoot "app")
+        try { go run github.com/akavel/rsrc@latest -ico logo-repack-unpack.ico -o rsrc.syso } finally { Pop-Location }
+    }
+    if (-not (Test-Path (Join-Path $PSScriptRoot "unpack\rsrc.syso"))) {
+        Push-Location (Join-Path $PSScriptRoot "unpack")
+        try { go run github.com/akavel/rsrc@latest -ico "..\app\logo-repack-unpack.ico" -o rsrc.syso } finally { Pop-Location }
+    }
+} else {
+    Write-Host "  icon tidak ada - lanjut tanpa icon"
+}
+
+Write-Host "[5/5] build ..."
 Push-Location (Join-Path $PSScriptRoot "app")
 try {
     go mod download
