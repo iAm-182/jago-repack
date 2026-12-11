@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JagoRepack</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>JagoRepack <span class="ver">v1.0</span></h1>
+  <p class="sub">Repack download multi-part jadi arsip baru dengan password sendiri</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1 &middot; Sumber</h2>
+    <div class="row">
+      <input id="folder" placeholder="Folder hasil download (semua part ada di sini) ...">
+      <button id="browseFolder" class="btn">Pilih Folder</button>
+    </div>
+    <label class="opt"><input type="checkbox" id="folderMode"> Sumber adalah folder game jadi (langsung pack ulang, tanpa extract)</label>
+    <div id="sets" class="sets"></div>
+    <div class="row">
+      <label for="oldpass">Password asli</label>
+      <input id="oldpass" type="password" placeholder="password dari situs (kosongkan kalau tidak ada)">
+      <button id="toggleOld" class="btn ghost" title="tampilkan / sembunyikan">lihat</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2 &middot; Output</h2>
+    <div class="grid2">
+      <div class="row">
+        <label for="outdir">Folder output</label>
+        <input id="outdir" placeholder="folder hasil repack">
+        <button id="browseOut" class="btn">Pilih</button>
+      </div>
+      <div class="row">
+        <label for="outname">Nama file</label>
+        <input id="outname" placeholder="nama-game-repack">
+      </div>
+    </div>
+    <div class="row inline">
+      <span class="lbl">Format</span>
+      <label class="opt"><input type="radio" name="fmt" value="7z" checked> .7z (AES-256, paling aman)</label>
+      <label class="opt"><input type="radio" name="fmt" value="zip"> .zip (AES-256)</label>
+      <label class="opt"><input type="radio" name="fmt" value="sfx"> SFX .exe (penerima tanpa 7-Zip)</label>
+    </div>
+    <div class="row inline">
+      <span class="lbl">Pecah</span>
+      <label class="opt"><input type="radio" name="split" value="none" checked> Satu file</label>
+      <label class="opt"><input type="radio" name="split" value="match"> Sama seperti asli</label>
+      <label class="opt"><input type="radio" name="split" value="size"> Per ukuran</label>
+      <select id="splitSize">
+        <option>500m</option>
+        <option>1g</option>
+        <option selected>2g</option>
+        <option>4g</option>
+      </select>
+      <label class="opt"><input type="radio" name="split" value="count"> Jumlah part</label>
+      <input id="partCount" type="number" min="1" value="10" class="num">
+      <span id="partHint" class="hint"></span>
+    </div>
+    <div class="row">
+      <label for="tmpdir">Folder temp extract</label>
+      <input id="tmpdir" placeholder="(kosongkan = folder temp Windows; pilih drive yang ada space)">
+      <button id="browseTmp" class="btn">Pilih</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3 &middot; Password baru</h2>
+    <div class="row">
+      <input id="newpass" placeholder="(otomatis di-generate kalau kosong)">
+      <button id="genPass" class="btn">Generate</button>
+      <button id="copyPass" class="btn ghost">Copy</button>
+    </div>
+    <div class="row">
+      <label for="recipient">Penerima</label>
+      <input id="recipient" placeholder="nama / ID penerima (buat watermark & catatan)">
+    </div>
+    <label class="opt"><input type="checkbox" id="onetime" checked> Sekali pakai - password diganti otomatis setelah dipakai</label>
+    <p class="hint">Password tidak disimpan di config. Kirim ke orangnya lewat one-time link kalau mau benar-benar sekali lihat.</p>
+  </section>
+
+  <section class="card">
+    <div class="actions">
+      <button id="start" class="btn primary">Mulai Repack</button>
+      <button id="verify" class="btn">Cek / Verify Saja</button>
+      <button id="cancel" class="btn danger" disabled>Batal</button>
+    </div>
+    <div class="progress"><div id="bar"></div><span id="pct">0%</span></div>
+    <div id="status" class="status"></div>
+    <pre id="log" class="log"></pre>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>
