@@ -1,95 +1,121 @@
+# JagoRepack 1-Click Windows Installer
+# Usage:
+#   irm https://raw.githubusercontent.com/iAm-182/jago-repack/main/install.ps1 | iex
+# Optional custom folder:
+#   $env:JAGOREPACK_DIR = "E:\JagoRepack"; irm https://raw.githubusercontent.com/iAm-182/jago-repack/main/install.ps1 | iex
+
 $ErrorActionPreference = "Stop"
-Write-Host "=== JagoRepack setup ===" -ForegroundColor Cyan
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-function Refresh-Path {
-    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
-}
-
-function Install-Winget($id, $name) {
-    $wg = Get-Command winget -ErrorAction SilentlyContinue
-    if (-not $wg) {
-        Write-Host "$name tidak ada dan winget juga tidak ada." -ForegroundColor Red
-        Write-Host "Install manual dulu, lalu jalankan setup.bat lagi." -ForegroundColor Red
-        exit 1
-    }
-    Write-Host "  install $name via winget ..."
-    winget install --id $id -e --silent --accept-source-agreements --accept-package-agreements
-    Refresh-Path
-}
-
-Write-Host "[1/5] cek Go ..."
-if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
-    Install-Winget "GoLang.Go" "Go"
-}
-if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
-    Write-Host "Go tetap tidak ditemukan - buka terminal baru lalu jalankan setup lagi." -ForegroundColor Red
-    exit 1
-}
-Write-Host "  $(go version)"
-
-Write-Host "[2/5] cek 7-Zip ..."
-function Find-7z {
-    $p = Get-Command 7z -ErrorAction SilentlyContinue
-    if ($p) { return $p.Source }
-    foreach ($c in @("C:\Program Files\7-Zip\7z.exe", "C:\Program Files (x86)\7-Zip\7z.exe")) {
-        if (Test-Path $c) { return $c }
-    }
-    return $null
-}
-$sevenZip = Find-7z
-if (-not $sevenZip) {
-    Install-Winget "7zip.7zip" "7-Zip"
-    $sevenZip = Find-7z
-}
-if (-not $sevenZip) {
-    Write-Host "7-Zip tetap tidak ditemukan - install manual dari https://7-zip.org" -ForegroundColor Red
-    exit 1
-}
-Write-Host "  $sevenZip"
-
-Write-Host "[3/5] siapkan asset unpack ..."
-$assets = Join-Path $PSScriptRoot "unpack\assets"
-New-Item -ItemType Directory -Force $assets | Out-Null
-foreach ($f in @("7z.exe", "7z.dll")) {
-    $dst = Join-Path $assets $f
-    if (-not (Test-Path $dst)) {
-        Copy-Item (Join-Path (Split-Path $sevenZip) $f) $dst -Force
-        Write-Host "  copy $f"
-    } else {
-        Write-Host "  $f sudah ada"
-    }
-}
-if (-not (Test-Path "C:\Program Files (x86)\Microsoft\EdgeWebView\Application")) {
-    Write-Host "  catatan: WebView2 tidak terdeteksi - jago-repack akan pakai jendela Edge app mode (tetap jalan)." -ForegroundColor Yellow
-}
-
-Write-Host "[4/5] siapkan icon ..."
-$ico = Join-Path $PSScriptRoot "app\logo-repack-unpack.ico"
-if (Test-Path $ico) {
-    if (-not (Test-Path (Join-Path $PSScriptRoot "app\rsrc.syso"))) {
-        Push-Location (Join-Path $PSScriptRoot "app")
-        try { go run github.com/akavel/rsrc@latest -ico logo-repack-unpack.ico -o rsrc.syso } finally { Pop-Location }
-    }
-    if (-not (Test-Path (Join-Path $PSScriptRoot "unpack\rsrc.syso"))) {
-        Push-Location (Join-Path $PSScriptRoot "unpack")
-        try { go run github.com/akavel/rsrc@latest -ico "..\app\logo-repack-unpack.ico" -o rsrc.syso } finally { Pop-Location }
-    }
-} else {
-    Write-Host "  icon tidak ada - lanjut tanpa icon"
-}
-
-Write-Host "[5/5] build ..."
-Push-Location (Join-Path $PSScriptRoot "app")
-try {
-    go mod download
-    go build -o jago-repack.exe .
-} finally { Pop-Location }
-Push-Location (Join-Path $PSScriptRoot "unpack")
-try {
-    go build -trimpath -ldflags "-s -w" -o jago-unpack.exe .
-} finally { Pop-Location }
+$Repo = "iAm-182/jago-repack"
+$InstallDir = if ($env:JAGOREPACK_DIR) { $env:JAGOREPACK_DIR } else { Join-Path $env:LOCALAPPDATA "JagoRepack" }
 
 Write-Host ""
-Write-Host "=== SELESAI ===" -ForegroundColor Green
-Write-Host "  app\jago-repack.exe   (tool repack untuk kawan)"
-Write-Host "  unpack\jago-unpack.exe (helper extract untuk buyer)"
+Write-Host "========================================================" -ForegroundColor Cyan
+Write-Host "     JagoRepack - 1-Click Installer (Windows Desktop)    " -ForegroundColor Cyan
+Write-Host "========================================================" -ForegroundColor Cyan
+Write-Host "Install folder : $InstallDir"
+Write-Host ""
+
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+
+# 1. Fetch latest release metadata from GitHub
+Write-Host "[1/4] Mencari rilis terbaru JagoRepack di GitHub..." -ForegroundColor Yellow
+$headers = @{ "User-Agent" = "JagoRepack-Installer"; "Accept" = "application/vnd.github+json" }
+$rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
+$ver = $rel.tag_name
+Write-Host "      Versi terbaru: $ver" -ForegroundColor Green
+
+function Get-AssetUrl($release, $name) {
+    $a = $release.assets | Where-Object { $_.name -ieq $name } | Select-Object -First 1
+    if ($a) { return $a.browser_download_url }
+    return $null
+}
+
+# 2. Download checksums.txt (GitHub S3 serves release .txt as application/octet-stream -> decode byte[] in PS 5.1)
+Write-Host "[2/4] Mengunduh & verifikasi file..." -ForegroundColor Yellow
+$checksums = @{}
+$csUrl = Get-AssetUrl $rel "checksums.txt"
+if (-not $csUrl) { throw "checksums.txt tidak ditemukan pada rilis $ver" }
+$csRaw = (Invoke-WebRequest -UseBasicParsing -Uri $csUrl -Headers $headers).Content
+$csText = if ($csRaw -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($csRaw) } else { [string]$csRaw }
+foreach ($line in ($csText -split "`r?`n")) {
+    $parts = ($line.Trim() -split "\s+")
+    if ($parts.Length -ge 2 -and $parts[0].Length -eq 64) {
+        $fname = [System.IO.Path]::GetFileName($parts[1].TrimStart('*')).ToLower()
+        $checksums[$fname] = $parts[0].ToLower()
+    }
+}
+if ($checksums.Count -eq 0) {
+    throw "Gagal membaca daftar SHA-256 dari checksums.txt"
+}
+
+function Download-Verified($url, $dest, $assetName) {
+    $tmp = "$dest.download"
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp -Headers $headers
+    $expected = $checksums[$assetName.ToLower()]
+    if (-not $expected) {
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        throw "Checksum SHA-256 untuk $assetName tidak ditemukan di checksums.txt"
+    }
+    $got = (Get-FileHash -Path $tmp -Algorithm SHA256).Hash.ToLower()
+    if ($got -ne $expected) {
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        throw "SHA-256 mismatch untuk $assetName! (expected $expected, got $got)"
+    }
+    Write-Host "      SHA-256 terverifikasi: $assetName" -ForegroundColor Green
+    if (Test-Path $dest) {
+        $old = "$dest.old"
+        Remove-Item -Force $old -ErrorAction SilentlyContinue
+        Move-Item -Force $dest $old -ErrorAction SilentlyContinue
+    }
+    Move-Item -Force $tmp $dest
+}
+
+foreach ($name in @("jago-repack.exe", "jago-unpack.exe")) {
+    $u = Get-AssetUrl $rel $name
+    if (-not $u) { throw "$name tidak ditemukan di rilis $ver" }
+    Download-Verified $u (Join-Path $InstallDir $name) $name
+}
+
+# 3. Ensure 7-Zip (dipakai jago-repack untuk baca/tulis arsip)
+Write-Host "[3/4] Memeriksa 7-Zip..." -ForegroundColor Yellow
+$has7z = (Get-Command 7z -ErrorAction SilentlyContinue) -or (Test-Path "C:\Program Files\7-Zip\7z.exe") -or (Test-Path "C:\Program Files (x86)\7-Zip\7z.exe")
+if ($has7z) {
+    Write-Host "      7-Zip sudah terpasang." -ForegroundColor Green
+} elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+    Write-Host "      Memasang 7-Zip otomatis via winget..." -ForegroundColor Cyan
+    winget install --id 7zip.7zip -e --silent --accept-package-agreements --accept-source-agreements | Out-Null
+    Write-Host "      7-Zip selesai dipasang." -ForegroundColor Green
+} else {
+    Write-Host "      7-Zip tidak ditemukan (winget tidak tersedia). Install manual dari https://7-zip.org" -ForegroundColor DarkYellow
+}
+
+# 4. Create Desktop & Start Menu shortcuts
+Write-Host "[4/4] Membuat shortcut Desktop & Start Menu..." -ForegroundColor Yellow
+$exePath = Join-Path $InstallDir "jago-repack.exe"
+$ws = New-Object -ComObject WScript.Shell
+foreach ($targetLnk in @(
+    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'JagoRepack.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'JagoRepack.lnk')
+)) {
+    try {
+        $lnk = $ws.CreateShortcut($targetLnk)
+        $lnk.TargetPath = $exePath
+        $lnk.WorkingDirectory = $InstallDir
+        $lnk.IconLocation = "$exePath,0"
+        $lnk.Description = "JagoRepack - Game Repack Tool"
+        $lnk.Save()
+    } catch {}
+}
+
+Write-Host ""
+Write-Host "SELESAI! JagoRepack $ver berhasil dipasang di:" -ForegroundColor Green
+Write-Host "  $exePath" -ForegroundColor White
+Write-Host "  Shortcut Desktop: JagoRepack.lnk" -ForegroundColor White
+Write-Host "  Auto-Update aktif via tombol 'Cek Update' di aplikasi!" -ForegroundColor Cyan
+Write-Host ""
+
+if ($env:JAGOREPACK_NO_LAUNCH -ne "1") {
+    Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
+}
