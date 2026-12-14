@@ -264,6 +264,25 @@ type JobConfig struct {
 	VerifyOnly  bool   `json:"verifyOnly"`
 	ExtractOnly bool   `json:"extractOnly"`
 	ExtractDir  string `json:"extractDir"`
+	IncludeHelper bool `json:"includeHelper"`
+}
+
+func findUnpackHelper() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	base := filepath.Dir(exe)
+	for _, cand := range []string{
+		filepath.Join(base, "jago-unpack.exe"),
+		filepath.Join(base, "unpack", "jago-unpack.exe"),
+		filepath.Join(base, "..", "unpack", "jago-unpack.exe"),
+	} {
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			return cand
+		}
+	}
+	return ""
 }
 
 type JobEvent struct {
@@ -819,6 +838,26 @@ func (j *Job) Run() {
 	if err := j.run7z(sz, []string{"t", "-p" + np, final}, ""); err != nil {
 		j.finish("error", "verifikasi hasil gagal", "", "")
 		return
+	}
+
+	if cfg.IncludeHelper {
+		if helper := findUnpackHelper(); helper != "" {
+			dst := filepath.Join(cfg.OutDir, "jago-unpack.exe")
+			if !strings.EqualFold(filepath.Clean(helper), filepath.Clean(dst)) {
+				if err := copyFileTo(helper, dst); err != nil {
+					j.logf("PERINGATAN: gagal copy jago-unpack.exe: %v", err)
+				} else {
+					j.logf("jago-unpack.exe disertakan di folder hasil")
+				}
+			}
+			readme := "JagoGames\n\nFile ini terdiri dari beberapa part (mis. .001, .002, ...).\n" +
+				"CARA EXTRACT: double-click jago-unpack.exe di folder ini, lalu masukkan password.\n" +
+				"JANGAN double-click part .002/.003/... - itu bukan arsip utuh, hanya potongan.\n\n" +
+				"Toko: " + marketURL + "\n"
+			os.WriteFile(filepath.Join(cfg.OutDir, "BACA-DULU.txt"), []byte(readme), 0o644)
+		} else {
+			j.logf("PERINGATAN: jago-unpack.exe tidak ditemukan di samping app - tidak disertakan")
+		}
 	}
 
 	recordRecipient(map[string]string{

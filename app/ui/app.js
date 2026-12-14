@@ -307,7 +307,8 @@ async function startJob(mode) {
     tmpDir: tmpdirIn.value,
     verifyOnly: mode === 'verify',
     extractOnly: mode === 'extract',
-    extractDir
+    extractDir,
+    includeHelper: $('#incHelper').checked
   });
   if (r.error) return alert(r.error);
   state.jobId = r.id;
