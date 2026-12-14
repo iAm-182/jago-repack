@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"flag"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	webview2 "github.com/jchv/go-webview2"
 )
@@ -39,6 +41,8 @@ type Config struct {
 	LastOnetime    bool   `json:"lastOnetime"`
 	LastRecipient  string `json:"lastRecipient"`
 	LastFolderMode bool   `json:"lastFolderMode"`
+	OneTimeURL     string `json:"oneTimeURL"`
+	OneTimeKey     string `json:"oneTimeKey"`
 }
 
 func appDataDir() string {
@@ -209,6 +213,45 @@ func handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "message": "Update v" + info.LatestVersion + " terpasang. Tutup lalu buka lagi JagoRepack."})
 }
 
+func handleOneTimeLink(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Secret string `json:"secret"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Secret == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "password kosong"})
+		return
+	}
+	cfg := loadConfig()
+	if cfg.OneTimeURL == "" || cfg.OneTimeKey == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "isi URL worker dan admin key one-time dulu"})
+		return
+	}
+	body, _ := json.Marshal(map[string]string{"secret": req.Secret})
+	hr, err := http.NewRequest(http.MethodPost, strings.TrimRight(cfg.OneTimeURL, "/")+"/api/create", bytes.NewReader(body))
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	hr.Header.Set("Content-Type", "application/json")
+	hr.Header.Set("x-admin-key", cfg.OneTimeKey)
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(hr)
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": "gagal hubungi worker: " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	var out struct {
+		URL   string `json:"url"`
+		Error string `json:"error"`
+	}
+	json.NewDecoder(resp.Body).Decode(&out)
+	if resp.StatusCode != http.StatusOK || out.URL == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "worker: " + out.Error})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "url": out.URL})
+}
+
 func handleConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var c Config
@@ -271,6 +314,7 @@ func main() {
 	mux.HandleFunc("/api/version", handleVersion)
 	mux.HandleFunc("/api/update/check", handleUpdateCheck)
 	mux.HandleFunc("/api/update/apply", handleUpdateApply)
+	mux.HandleFunc("/api/onetimelink", handleOneTimeLink)
 	go http.Serve(ln, mux)
 
 	if *headless {

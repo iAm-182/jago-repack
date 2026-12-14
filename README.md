@@ -94,7 +94,8 @@ Part yang hilang selalu dilaporkan: `MISSING parts: nama.003, ...` dan job berhe
 
 - Password baru: auto-generate (18 byte acak base64url) atau custom.
 - UI mode "sekali pakai": setelah job sukses, password ditampilkan di status lalu field dikosongkan -> job berikutnya otomatis dapat password baru (unik per penerima).
-- **Batasan jujur**: arsip zip/7z bersifat simetris - siapapun yang menyimpan password bisa extract ulang. "One-time" yang sebenarnya adalah soal **pengiriman password** (one-time secret link seperti OneTimeSecret/Yopass, atau server one-time milik sendiri). Yang mencegah penyebaran ulang secara nyata: watermark per penerima + log penerima (atribusi), bukan DRM.
+- **One-time link (include)**: app bisa membuat link sekali-lihat lewat worker Cloudflare di `E:\ilham_yarsi\cf-tempmail-worker\onetime-site` (`POST /api/onetimelink`). Worker menyimpan password di KV dengan TTL, link `/s/<token>` menampilkan password **sekali** lalu token dihapus (buka kedua = HTTP 410). Config di app: URL worker + admin key.
+- **Batasan jujur**: arsip zip/7z bersifat simetris - siapapun yang menyimpan password bisa extract ulang. "One-time" yang sebenarnya adalah soal **pengiriman password** (one-time link di atas). Yang mencegah penyebaran ulang secara nyata: watermark per penerima + log penerima (atribusi), bukan DRM.
 
 ---
 

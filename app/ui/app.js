@@ -6,9 +6,25 @@ const folderIn = $('#folder'), outdirIn = $('#outdir'), outnameIn = $('#outname'
   setsBox = $('#sets'), logBox = $('#log'), bar = $('#bar'), pct = $('#pct'),
   statusBox = $('#status'), startBtn = $('#start'), verifyBtn = $('#verify'),
   cancelBtn = $('#cancel'), partHint = $('#partHint'), onetime = $('#onetime'),
-  folderMode = $('#folderMode'), recipientIn = $('#recipient');
+  folderMode = $('#folderMode'), recipientIn = $('#recipient'),
+  oturlIn = $('#oturl'), otkeyIn = $('#otkey'), makeLink = $('#makeLink');
 
-const state = { sets: [], selected: -1, jobId: null, es: null, busy: false };
+const state = { sets: [], selected: -1, jobId: null, es: null, busy: false, lastPassword: '' };
+
+makeLink.onclick = async () => {
+  const secret = newpassIn.value || state.lastPassword;
+  if (!secret) return alert('Belum ada password - repack dulu atau isi password');
+  makeLink.disabled = true;
+  try {
+    const r = await api('/api/onetimelink', { secret });
+    if (!r.ok) return alert(r.message || 'gagal membuat link');
+    try { await navigator.clipboard.writeText(r.url); } catch { }
+    statusBox.className = 'status ok';
+    statusBox.innerHTML = 'One-time link (sudah di-copy): <span class="pass">' + esc(r.url) + '</span>';
+  } finally {
+    makeLink.disabled = false;
+  }
+};
 
 const verEl = $('#ver'), updStatus = $('#updStatus'), checkUpd = $('#checkUpd');
 (async () => {
@@ -214,6 +230,7 @@ function showStatus(ev) {
       (ev.password ? ` &middot; Password: <span class="pass">${esc(ev.password)}</span>` : '') +
       (ev.out ? ` &middot; Hasil: ${esc(ev.out)}` : '');
     if (ev.password) {
+      state.lastPassword = ev.password;
       if (onetime.checked) newpassIn.value = '';
       else newpassIn.value = ev.password;
     }
@@ -261,7 +278,9 @@ async function startJob(verifyOnly) {
     lastTmpDir: tmpdirIn.value,
     lastOnetime: onetime.checked,
     lastRecipient: recipientIn.value,
-    lastFolderMode: folderMode.checked
+    lastFolderMode: folderMode.checked,
+    oneTimeURL: oturlIn.value,
+    oneTimeKey: otkeyIn.value
   });
   const r = await api('/api/start', {
     folder: folderIn.value,
@@ -310,6 +329,8 @@ cancelBtn.onclick = () => { if (state.jobId) api('/api/cancel?id=' + state.jobId
   if (c.lastOnetime !== undefined) onetime.checked = c.lastOnetime;
   if (c.lastRecipient) recipientIn.value = c.lastRecipient;
   if (c.lastFolderMode) folderMode.checked = c.lastFolderMode;
+  if (c.oneTimeURL) oturlIn.value = c.oneTimeURL;
+  if (c.oneTimeKey) otkeyIn.value = c.oneTimeKey;
   syncFormat();
   if (folderIn.value) scan();
 })();

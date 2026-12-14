@@ -86,7 +86,13 @@
       <input id="recipient" placeholder="nama / ID penerima (buat watermark & catatan)">
     </div>
     <label class="opt"><input type="checkbox" id="onetime" checked> Sekali pakai - password diganti otomatis setelah dipakai</label>
-    <p class="hint">Password tidak disimpan di config. Kirim ke orangnya lewat one-time link kalau mau benar-benar sekali lihat.</p>
+    <div class="row">
+      <label for="oturl">One-time link</label>
+      <input id="oturl" placeholder="https://jagogames-onetime.xxx.workers.dev">
+      <input id="otkey" type="password" placeholder="admin key worker">
+      <button id="makeLink" class="btn ghost">Buat Link</button>
+    </div>
+    <p class="hint">Link worker di atas dibuat sekali-lihat: password hangus setelah dibuka 1x. Password tidak disimpan di config.</p>
   </section>
 
   <section class="card">
