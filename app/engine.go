@@ -258,10 +258,12 @@ type JobConfig struct {
 	SplitMode  string `json:"splitMode"`
 	SplitSize  string `json:"splitSize"`
 	PartCount  int    `json:"partCount"`
-	NewPass    string `json:"newPass"`
-	TmpDir     string `json:"tmpDir"`
-	Recipient  string `json:"recipient"`
-	VerifyOnly bool   `json:"verifyOnly"`
+	NewPass     string `json:"newPass"`
+	TmpDir      string `json:"tmpDir"`
+	Recipient   string `json:"recipient"`
+	VerifyOnly  bool   `json:"verifyOnly"`
+	ExtractOnly bool   `json:"extractOnly"`
+	ExtractDir  string `json:"extractDir"`
 }
 
 type JobEvent struct {
@@ -632,6 +634,39 @@ func (j *Job) Run() {
 		}
 		if cfg.VerifyOnly {
 			j.finish("done", fmt.Sprintf("Arsip valid - semua part OK (%d part, %s)", len(ps.Parts), human(ps.Total)), "", "")
+			return
+		}
+
+		if cfg.ExtractOnly {
+			if cfg.ExtractDir == "" {
+				j.finish("error", "folder tujuan extract kosong", "", "")
+				return
+			}
+			if entries, err := os.ReadDir(cfg.ExtractDir); err == nil && len(entries) > 0 {
+				j.finish("error", "folder tujuan tidak kosong: "+cfg.ExtractDir, "", "")
+				return
+			}
+			if err := os.MkdirAll(cfg.ExtractDir, 0o755); err != nil {
+				j.finish("error", err.Error(), "", "")
+				return
+			}
+			j.setProgress(0)
+			j.logf("[2] extract ke %s ...", cfg.ExtractDir)
+			x := []string{"x", ps.Main, "-o" + cfg.ExtractDir, "-y", "-bsp1"}
+			if cfg.OldPass != "" {
+				x = append(x, "-p"+cfg.OldPass)
+			}
+			if err := j.run7z(sz, x, ""); err != nil {
+				j.finish("error", "extract gagal", "", "")
+				return
+			}
+			j.setProgress(0)
+			j.logf("[3] verifikasi manifest ...")
+			if err := j.verifyManifests(cfg.ExtractDir); err != nil {
+				j.finish("error", err.Error(), "", "")
+				return
+			}
+			j.finish("done", "Extract selesai di "+cfg.ExtractDir, "", cfg.ExtractDir)
 			return
 		}
 

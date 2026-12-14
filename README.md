@@ -59,6 +59,8 @@ Module Go: root `repackova` (CLI + app dalam satu module), `unpack/` = `ovaunpac
 
 Mode **folder**: sumber boleh folder game yang sudah extract - skip extract, manifest tetap diverifikasi, langsung pack.
 
+Mode **extract saja**: dari part -> extract ke folder pilihan (persistent, tidak dihapus) + verifikasi manifest, tanpa repack. Folder hasilnya bisa dipack ulang kapan saja lewat mode folder.
+
 ---
 
 ## 4. Mode split

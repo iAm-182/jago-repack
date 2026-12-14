@@ -220,6 +220,7 @@ function setBusy(b) {
   state.busy = b;
   startBtn.disabled = b;
   verifyBtn.disabled = b;
+  $('#extractOnly').disabled = b;
   cancelBtn.disabled = !b;
 }
 
@@ -261,13 +262,22 @@ function openSSE(id) {
   es.onerror = () => { es.close(); setBusy(false); };
 }
 
-async function startJob(verifyOnly) {
+async function startJob(mode) {
   const s = currentSet();
   const fromFolder = folderMode.checked;
   if (!fromFolder && !s) return alert('Pilih sumber dulu');
   if (!fromFolder && s.missing && s.missing.length) return alert('Masih ada part yang hilang - download dulu semua part');
   if (fromFolder && !folderIn.value) return alert('Pilih folder game dulu');
-  if (!verifyOnly && (!outdirIn.value || !outnameIn.value)) return alert('Folder output dan nama file wajib diisi');
+  if (mode === 'extract' && fromFolder) return alert('Sumber sudah berupa folder - pakai "Mulai Repack"');
+  if (mode === 'repack' && (!outdirIn.value || !outnameIn.value)) return alert('Folder output dan nama file wajib diisi');
+
+  let extractDir = '';
+  if (mode === 'extract') {
+    const d = await api('/api/dialog/folder', {});
+    if (!d.path) return;
+    extractDir = d.path;
+  }
+
   api('/api/config', {
     lastFolder: folderIn.value,
     lastOutDir: outdirIn.value,
@@ -290,12 +300,14 @@ async function startJob(verifyOnly) {
     outDir: outdirIn.value,
     outName: outnameIn.value,
     format: fmtVal(),
-    splitMode: verifyOnly ? 'none' : splitVal(),
+    splitMode: mode === 'repack' ? splitVal() : 'none',
     splitSize: splitSizeSel.value,
     partCount: parseInt(partCountIn.value) || 1,
     newPass: newpassIn.value,
     tmpDir: tmpdirIn.value,
-    verifyOnly
+    verifyOnly: mode === 'verify',
+    extractOnly: mode === 'extract',
+    extractDir
   });
   if (r.error) return alert(r.error);
   state.jobId = r.id;
@@ -307,8 +319,9 @@ async function startJob(verifyOnly) {
   openSSE(r.id);
 }
 
-startBtn.onclick = () => startJob(false);
-verifyBtn.onclick = () => startJob(true);
+startBtn.onclick = () => startJob('repack');
+verifyBtn.onclick = () => startJob('verify');
+$('#extractOnly').onclick = () => startJob('extract');
 cancelBtn.onclick = () => { if (state.jobId) api('/api/cancel?id=' + state.jobId); };
 
 (async () => {
