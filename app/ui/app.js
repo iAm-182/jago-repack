@@ -324,6 +324,59 @@ verifyBtn.onclick = () => startJob('verify');
 $('#extractOnly').onclick = () => startJob('extract');
 cancelBtn.onclick = () => { if (state.jobId) api('/api/cancel?id=' + state.jobId); };
 
+const rebrandFolder = $('#rebrandFolder'), rebrandScan = $('#rebrandScan'),
+  rebrandList = $('#rebrandList'), rebrandApply = $('#rebrandApply'), rebrandStatus = $('#rebrandStatus');
+let rebrandItems = [];
+
+$('#rebrandBrowse').onclick = () => browse(rebrandFolder);
+
+rebrandScan.onclick = async () => {
+  if (!rebrandFolder.value) return alert('Pilih folder dulu');
+  rebrandStatus.textContent = 'scan ...';
+  const r = await api('/api/rebrand/preview', { folder: rebrandFolder.value });
+  if (!r.ok) { rebrandStatus.textContent = r.message; return; }
+  rebrandItems = r.items || [];
+  renderRebrand();
+  rebrandStatus.textContent = rebrandItems.length
+    ? rebrandItems.length + ' file branding lama ditemukan'
+    : 'tidak ada branding lama terdeteksi';
+};
+
+function renderRebrand() {
+  rebrandList.innerHTML = '';
+  rebrandItems.forEach((it, i) => {
+    const div = document.createElement('div');
+    div.className = 'set';
+    const checked = it.kind !== 'manual' ? 'checked' : '';
+    const badge = it.kind === 'manual'
+      ? '<span class="badge warn">cek manual</span>'
+      : it.kind === 'installer'
+        ? '<span class="badge warn">installer</span>'
+        : '<span class="badge ok">aman</span>';
+    div.innerHTML = `
+      <div class="top">
+        <label class="opt"><input type="checkbox" data-i="${i}" ${checked}> <span class="name">${esc(it.path)}</span></label>
+        ${badge}
+      </div>
+      <div class="meta">${esc(it.brand || '-')} &middot; ${fmt(it.size)}${it.note ? ' &middot; ' + esc(it.note) : ''}</div>`;
+    rebrandList.appendChild(div);
+  });
+  rebrandApply.disabled = !rebrandItems.length;
+}
+
+rebrandApply.onclick = async () => {
+  const paths = [...rebrandList.querySelectorAll('input[type=checkbox]:checked')]
+    .map(c => rebrandItems[+c.dataset.i].path);
+  if (!paths.length) return alert('Tidak ada yang dicentang');
+  if (!confirm('Bersihkan ' + paths.length + ' file? File dipindah ke _branding-backup (bisa dikembalikan).')) return;
+  const r = await api('/api/rebrand/apply', { folder: rebrandFolder.value, paths });
+  if (!r.ok) return alert(r.message);
+  rebrandStatus.textContent = `${r.moved} file dipindah ke ${r.backup} - branding JagoGames dipasang`;
+  rebrandItems = [];
+  renderRebrand();
+  rebrandApply.disabled = true;
+};
+
 (async () => {
   const c = await api('/api/config');
   folderIn.value = c.lastFolder || '';

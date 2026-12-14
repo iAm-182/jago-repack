@@ -252,6 +252,39 @@ func handleOneTimeLink(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "url": out.URL})
 }
 
+func handleRebrandPreview(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Folder string `json:"folder"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Folder == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "folder kosong"})
+		return
+	}
+	items, err := scanBranding(req.Folder)
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "items": items})
+}
+
+func handleRebrandApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Folder string   `json:"folder"`
+		Paths  []string `json:"paths"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Folder == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "folder kosong"})
+		return
+	}
+	backup, moved, err := applyRebrand(req.Folder, req.Paths)
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "moved": moved, "backup": backup})
+}
+
 func handleConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var c Config
@@ -315,6 +348,8 @@ func main() {
 	mux.HandleFunc("/api/update/check", handleUpdateCheck)
 	mux.HandleFunc("/api/update/apply", handleUpdateApply)
 	mux.HandleFunc("/api/onetimelink", handleOneTimeLink)
+	mux.HandleFunc("/api/rebrand/preview", handleRebrandPreview)
+	mux.HandleFunc("/api/rebrand/apply", handleRebrandApply)
 	go http.Serve(ln, mux)
 
 	if *headless {

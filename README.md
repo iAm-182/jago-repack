@@ -61,6 +61,8 @@ Mode **folder**: sumber boleh folder game yang sudah extract - skip extract, man
 
 Mode **extract saja**: dari part -> extract ke folder pilihan (persistent, tidak dihapus) + verifikasi manifest, tanpa repack. Folder hasilnya bisa dipack ulang kapan saja lewat mode folder.
 
+Mode **rebrand** (`app/rebrand.go`): scan folder game untuk branding repacker/crack lama (ElAmigos, FitGirl, CODEX, ...) - klasifikasi `cosmetic` (aman), `installer` (sisa setup), `manual` (config/komponen crack: dicek dulu, TIDAK dicentang default). Apply memindahkan file terpilih ke `_branding-backup/<timestamp>/` (reversible, tidak pernah hard-delete) lalu menulis `JAGOGAMES.txt` + `JAGOGAMES.url`.
+
 ---
 
 ## 4. Mode split
