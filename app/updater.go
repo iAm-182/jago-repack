@@ -169,8 +169,7 @@ func applyUpdate(ctx context.Context, info ReleaseInfo, exePath string) error {
 	return nil
 }
 
-func downloadAndSwapPE(ctx context.Context, url, dstPath, expectedSHA string) error {
-	tmpPath := dstPath + ".new"
+func fetchVerified(ctx context.Context, url, tmpPath, expectedSHA string) error {
 	_ = os.Remove(tmpPath)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -211,7 +210,23 @@ func downloadAndSwapPE(ctx context.Context, url, dstPath, expectedSHA string) er
 	}
 	if !hasValidPE(tmpPath) {
 		_ = os.Remove(tmpPath)
-		return fmt.Errorf("file update yang diunduh bukan executable Windows (PE) yang valid")
+		return fmt.Errorf("file yang diunduh bukan executable Windows (PE) yang valid")
+	}
+	return nil
+}
+
+func downloadToFile(ctx context.Context, url, dstPath, expectedSHA string) error {
+	tmpPath := dstPath + ".tmp"
+	if err := fetchVerified(ctx, url, tmpPath, expectedSHA); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, dstPath)
+}
+
+func downloadAndSwapPE(ctx context.Context, url, dstPath, expectedSHA string) error {
+	tmpPath := dstPath + ".new"
+	if err := fetchVerified(ctx, url, tmpPath, expectedSHA); err != nil {
+		return err
 	}
 
 	oldPath := dstPath + ".old"

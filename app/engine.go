@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha1"
@@ -841,7 +842,24 @@ func (j *Job) Run() {
 	}
 
 	if cfg.IncludeHelper {
-		if helper := findUnpackHelper(); helper != "" {
+		helper := findUnpackHelper()
+		if helper == "" {
+			j.logf("jago-unpack.exe tidak ada di samping app - mencoba unduh dari GitHub Releases ...")
+			ctx := context.Background()
+			info := checkLatest(ctx)
+			if info.UnpackURL != "" && info.ChecksumsURL != "" {
+				if cks, err := fetchChecksums(ctx, info.ChecksumsURL); err == nil {
+					dst := filepath.Join(cfg.OutDir, "jago-unpack.exe")
+					if err := downloadToFile(ctx, info.UnpackURL, dst, cks["jago-unpack.exe"]); err != nil {
+						j.logf("PERINGATAN: gagal unduh jago-unpack.exe: %v", err)
+					} else {
+						helper = dst
+						j.logf("jago-unpack.exe diunduh & SHA-256 terverifikasi")
+					}
+				}
+			}
+		}
+		if helper != "" {
 			dst := filepath.Join(cfg.OutDir, "jago-unpack.exe")
 			if !strings.EqualFold(filepath.Clean(helper), filepath.Clean(dst)) {
 				if err := copyFileTo(helper, dst); err != nil {
@@ -856,7 +874,7 @@ func (j *Job) Run() {
 				"Toko: " + marketURL + "\n"
 			os.WriteFile(filepath.Join(cfg.OutDir, "BACA-DULU.txt"), []byte(readme), 0o644)
 		} else {
-			j.logf("PERINGATAN: jago-unpack.exe tidak ditemukan di samping app - tidak disertakan")
+			j.logf("PERINGATAN: jago-unpack.exe tidak tersedia - tidak disertakan")
 		}
 	}
 
